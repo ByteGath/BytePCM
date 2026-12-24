@@ -1,0 +1,35 @@
+BytePCM    /    Personal Catalog of Music
+
+A local music library for Windows x64. A current Microsoft Edge WebView2
+Runtime is required. No streaming account or internet connection is needed.
+
+1. To use the portable app, extract the entire ZIP locally on a private drive.
+   Keep BytePCM.portable beside BytePCM.exe, then open BytePCM.exe.
+   If you used the per-user installer, open BytePCM from Start instead.
+
+2. Choose Add folder or Choose files. You can also drop local songs and
+   folders into BytePCM. Select an album, then click a song to play it.
+
+3. Click the heart to save a favorite. Open a song's menu to add it to a
+   playlist, play it next or view track information. Press Ctrl+K to search.
+
+4. Press Q for the queue or L for lyrics. For synchronized lyrics, put a
+   UTF-8 text file named Track.lrc beside Track.mp3. Select a lyric to jump.
+   Use your own files or material you have permission to use.
+
+5. Settings has theme, accent, scale, keyboard shortcuts and Rescan.
+   Reconnect external drives before scanning. An exact copy can reconnect
+   a missing recording. Changed bytes are treated as a separate recording.
+
+BytePCM reads audio in place. It stores the catalog, cached thumbnails and
+player state in BytePCM-data beside the portable executable, or in
+%LOCALAPPDATA%\io.github.bytegath.bytepcm for the installed app. Treat
+these folders as private. Close the app before backing them up. The two
+editions use separate libraries by default. Uninstall keeps your library.
+
+AAC depends on Windows media support. DRM-protected files aren't supported.
+This build is unsigned. BytePCM is free software under the GNU Affero
+General Public License, version 3 only. It comes without warranty.
+See LICENSE.txt and THIRD_PARTY_NOTICES.txt. Keep the matching source
+ZIP with this build. See the license before redistributing binary copies.
+Source and contribution terms are at https://github.com/ByteGath/BytePCM

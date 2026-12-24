@@ -1,0 +1,34 @@
+{
+  "alloc-stdlib-0.3.0": {
+    "file": "rust-alloc-no-stdlib.txt",
+    "url": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE"
+  },
+  "dasp_sample-0.11.0": {
+    "sha256": "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0",
+    "url": "https://api.github.com/repos/RustAudio/dasp/git/blobs/b35b54912ac435a64227b09c9347475caefa1cbd"
+  },
+  "lofty-0.26.0": {
+    "sha256": "0884e92e74c08412d08bb7cbd121e3c09cbf2ae357972440b06f81b3305b0176",
+    "url": "https://api.github.com/repos/Serial-ATA/lofty-rs/git/blobs/5b0302859e3c0fb9f4ab6d36f821dfc2d4572d70"
+  },
+  "lofty_attr-0.14.0": {
+    "sha256": "0884e92e74c08412d08bb7cbd121e3c09cbf2ae357972440b06f81b3305b0176",
+    "url": "https://api.github.com/repos/Serial-ATA/lofty-rs/git/blobs/5b0302859e3c0fb9f4ab6d36f821dfc2d4572d70"
+  },
+  "ogg_pager-0.8.0": {
+    "sha256": "0884e92e74c08412d08bb7cbd121e3c09cbf2ae357972440b06f81b3305b0176",
+    "url": "https://api.github.com/repos/Serial-ATA/lofty-rs/git/blobs/5b0302859e3c0fb9f4ab6d36f821dfc2d4572d70"
+  },
+  "webview2-com-0.39.1": {
+    "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+    "url": "https://api.github.com/repos/wravery/webview2-rs/git/blobs/de9a7e660e173136b351982a34f715af424ff812"
+  },
+  "webview2-com-macros-0.8.1": {
+    "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+    "url": "https://api.github.com/repos/wravery/webview2-rs/git/blobs/de9a7e660e173136b351982a34f715af424ff812"
+  },
+  "webview2-com-sys-0.39.1": {
+    "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+    "url": "https://api.github.com/repos/wravery/webview2-rs/git/blobs/de9a7e660e173136b351982a34f715af424ff812"
+  }
+}

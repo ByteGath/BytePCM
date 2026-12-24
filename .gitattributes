@@ -1,0 +1,5 @@
+# Keep the accepted text and license digest consistent across platforms.
+CLA.md text eol=lf
+LICENSE text eol=lf
+*.png binary
+*.ico binary

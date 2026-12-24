@@ -1,0 +1,20 @@
+{
+  "name": "bytepcm",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build:ui": "tsc -p ui && node scripts/assemble.mjs",
+    "dev": "npm run build:ui && cargo run --locked -p bytepcm",
+    "build": "npm run build:ui && cargo build --locked --release -p bytepcm",
+    "test": "npm run build:ui && node --test tests/*.test.mjs && cargo test --workspace --locked",
+    "format:check": "prettier --check \"ui/src/*.ts\" \"ui/*.css\" \"tests/*.mjs\" \"scripts/*.mjs\" src-tauri/src/desktop_test.js tests/layout.cjs",
+    "test:release": "npm run build:ui && node --test tests/*.test.mjs && cargo test --workspace --release --locked",
+    "test:layout": "npm run build:ui && node tests/layout.cjs",
+    "test:contributions": "python -B -m unittest discover -s tests -p test_*.py"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

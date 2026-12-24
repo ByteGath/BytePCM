@@ -1,0 +1,38 @@
+[package]
+name = "bytepcm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "bytepcm"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+bytepcm-catalog = { path = "../crates/catalog" }
+bytepcm-media = { path = "../crates/media" }
+bytepcm-play-order = { path = "../crates/play-order" }
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+serde.workspace = true
+serde_json.workspace = true
+rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "vorbis", "wav", "symphonia-isomp4", "symphonia-alac"] }
+souvlaki = "0.9.3"
+notify = "8"
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Foundation", "Media_Playback", "Media_Core", "Media", "Storage", "Storage_Streams", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
