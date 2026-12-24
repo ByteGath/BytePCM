@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   activeLine,
+  albumCredits,
   duration,
   esc,
   groupTracks,
@@ -58,6 +59,109 @@ test('compilation sort honors disc and track numbers and finds art after the fir
     [2, 1, 3],
   )
 })
+const credited = (id, artist, extras = {}) =>
+  song(id, { artist, album_artist: artist, year: 2024, artwork: 'cover', ...extras })
+
+test('album browsing and song navigation use the same credit in every sort order', () => {
+  const input = [
+    credited(2, 'North/Guest/Third', { path: '/one/second.mp3', added: 70 }),
+    credited(1, 'North', { path: '/two/first.mp3' }),
+    credited(3, 'North feat. Dawn'),
+    credited(4, 'North; Alba'),
+  ]
+  const original = structuredClone(input)
+  const credits = albumCredits(input)
+  for (const sort of ['recent', 'name', 'artist', 'year', 'plays']) {
+    const albums = groupTracks(input, 'albums', sort)
+    assert.equal(albums.length, 1)
+    assert.equal(albums[0].sub, 'North')
+    assert.deepEqual(
+      albums[0].tracks.map((t) => t.id),
+      [1, 2, 3, 4],
+    )
+    for (const t of input) assert.equal(keyFor(t, 'albums', credits), albums[0].key)
+    assert.equal(groupTracks(input, 'artists', sort, credits).length, 4)
+  }
+  assert.deepEqual(input, original)
+})
+
+test('ambiguous releases keep the original album credits', () => {
+  const lead = credited(1, 'North')
+  for (const extra of [
+    { artwork: null },
+    { artwork: 'another' },
+    { year: 2021 },
+    { album: 'Elsewhere' },
+    { track_no: 1 },
+    { track_no: null },
+    { album_artist: 'North/Other' },
+  ]) {
+    assert.equal(groupTracks([lead, credited(2, 'North/Guest', extra)], 'albums', 'recent').length, 2)
+  }
+  for (const artist of ['Northeast/Guest', 'Northbound', 'North/', 'Other']) {
+    assert.equal(groupTracks([lead, credited(2, artist)], 'albums', 'recent').length, 2)
+  }
+  for (const extra of [{ album: 'Unknown album' }, { artwork: null }]) {
+    const tracks = [credited(1, 'North', extra), credited(2, 'North/Guest', extra)]
+    assert.equal(groupTracks(tracks, 'albums', 'recent').length, 2)
+  }
+})
+
+test('incomplete tags cannot split tracks with the same existing album credit', () => {
+  const group = [
+    credited(1, 'North'),
+    credited(2, 'North/Guest'),
+    credited(3, 'North', { artwork: null }),
+    credited(4, 'South', { artwork: 'other', track_no: 1 }),
+    credited(5, 'South/Guest', { artwork: 'other', track_no: 2 }),
+  ]
+  const albums = groupTracks(group, 'albums', 'name')
+  const original = albums.find((album) => album.tracks.some((t) => t.id === 1))
+  assert.ok(original.tracks.some((t) => t.id === 3))
+  const unrelated = albums.find((album) => album.sub === 'South')
+  assert.deepEqual(
+    unrelated.tracks.map((t) => t.id),
+    [4, 5],
+  )
+})
+
+test('two missing years do not identify a release', () => {
+  const input = [credited(1, 'North', { year: null }), credited(2, 'North/Guest', { year: null })]
+  assert.equal(groupTracks(input, 'albums', 'name').length, 2)
+})
+
+test('inferred editions keep their own track lists when year or cover differs', () => {
+  for (const edition of [{ year: 2025 }, { artwork: 'new-cover' }]) {
+    const input = [
+      credited(1, 'North'),
+      credited(2, 'North/Guest'),
+      credited(3, 'North', { track_no: 1, ...edition }),
+      credited(4, 'North/Other', { track_no: 2, ...edition }),
+    ]
+    const groups = groupTracks(input, 'albums', 'recent')
+    assert.deepEqual(
+      groups.map((g) => g.tracks.map((t) => t.id)),
+      [
+        [3, 4],
+        [1, 2],
+      ],
+    )
+    const credits = albumCredits(input)
+    for (const group of groups) {
+      for (const t of group.tracks) assert.equal(keyFor(t, 'albums', credits), group.key)
+    }
+  }
+})
+
+test('a slash in a band name is preserved and disc numbers disambiguate track positions', () => {
+  const pair = [credited(1, 'Day/Night'), credited(2, 'Day/Night/Sun', { disc_no: 2, track_no: 1 })]
+  const [album] = groupTracks(pair, 'albums', 'recent')
+  assert.equal(album.sub, 'Day/Night')
+  assert.equal(album.tracks.length, 2)
+  const unanchored = [credited(1, 'Day/Sun'), credited(2, 'Day/Moon')]
+  assert.equal(groupTracks(unanchored, 'albums', 'recent').length, 2)
+})
+
 test('folders with identical names have distinct identities across roots', () => {
   const input = [song(1, { path: 'D:\\Field\\Set\\One.mp3' }), song(2)]
   assert.equal(groupTracks(input, 'folders', 'recent').length, 2)

@@ -73,6 +73,24 @@ const site = 'http://bytepcm.localhost'
           play_count: 1,
           duration_ms: 258000 - i * 6000,
         }))
+        if (location.search.includes('guests')) {
+          const [first, other] = list
+          const album = Array.from({ length: 12 }, (_, i) => {
+            const artist = ['North', 'North/Guest', 'North/Guest/Third'][i % 3]
+            return {
+              ...first,
+              id: i + 1,
+              added: 200 + i,
+              title: `Song ${i + 1}`,
+              artist,
+              album_artist: artist,
+              year: 2024,
+              track_no: i + 1,
+              path: `/disc-${i % 2}/${i}.flac`,
+            }
+          })
+          list.splice(0, list.length, ...album, { ...other, id: 13 })
+        }
         const img = new Image()
         img.src = 'data:image/png;base64,' + art
         const fill = location.search.includes('data')
@@ -260,6 +278,28 @@ const site = 'http://bytepcm.localhost'
     await check(790, 535, 'large', 'smallest-empty')
     await check(1000, 710, 'light', 'first-light')
     await check(1100, 700, 'data-large', 'mid-large')
+    // The newest song supplies the cover, but the lead credit belongs on the card.
+    await page.setViewportSize({ width: 1040, height: 700 })
+    await page.goto(site + '/?data-guests')
+    await page.waitForSelector('.record-main')
+    const cards = page.locator('.record-main')
+    assert.equal(await cards.count(), 2)
+    assert.equal(await cards.first().locator('.artist').textContent(), 'North · 2024')
+    const checkAlbum = async () => {
+      assert.equal(await page.locator('#titlebar .heading-left p').textContent(), 'North')
+      assert.deepEqual(
+        await page.locator('.song .name').allTextContents(),
+        Array.from({ length: 12 }, (_, i) => 'Song ' + (i + 1)),
+      )
+      assert.equal(await page.locator('.song .artist').nth(2).textContent(), 'North/Guest/Third')
+    }
+    await cards.first().click()
+    await checkAlbum()
+    await page.locator('[data-page=songs]').click()
+    await page.locator('.song[data-id="3"] [data-do="options"]').click()
+    await page.locator('dialog [data-do="track-album"]').click()
+    await checkAlbum()
+    console.log('Album grouping, original song credits and track-to-album navigation passed.')
     assert.deepEqual(errors, [])
   } finally {
     await context.close()

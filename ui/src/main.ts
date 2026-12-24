@@ -4,6 +4,7 @@ import { icon } from './icons.js'
 import * as render from './view.js'
 import {
   activeLine,
+  albumCredits,
   duration,
   esc,
   groupTracks,
@@ -36,6 +37,7 @@ const scheme = matchMedia('(prefers-color-scheme: dark)')
 const clock = (t: Track) => duration(t.duration_ms)
 let library: Library = { tracks: [], playlists: [], roots: [] }
 let tracks = new Map<number, Track>()
+let credits = new Map<number, string>()
 let session: Session = {
   volume: 0.65,
   position_ms: 0,
@@ -177,6 +179,7 @@ async function load() {
   const lib = await api.library()
   if (token !== libraryId) return
   library = lib
+  credits = albumCredits(lib.tracks)
   tracks = new Map(lib.tracks.map((t) => [t.id, t]))
   if (page.page === 'playlist' && !playlist()) page = { page: 'albums' }
   activeNav()
@@ -189,7 +192,7 @@ function draw(reset: boolean) {
   const key = page.page
   const searching = filtered !== null
   const groupMode = !searching && !['favorites', 'songs', 'playlist'].includes(key)
-  groups = groupMode ? groupTracks(library.tracks, key, prefs.sort) : []
+  groups = groupMode ? groupTracks(library.tracks, key, prefs.sort, credits) : []
   const group = page.key && groupMode ? groups.find((g) => g.key === page.key) : undefined
   if (!group && page.key && !searching) page = { page: key }
   const list = playlist()
@@ -803,7 +806,7 @@ async function doAction(b: HTMLButtonElement) {
     case 'track-artist':
       if (t) {
         const p = action === 'track-album' ? 'albums' : 'artists'
-        open({ page: p, key: keyFor(t, p) })
+        open({ page: p, key: keyFor(t, p, credits) })
       }
       break
     case 'enqueue':

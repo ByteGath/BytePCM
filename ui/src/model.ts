@@ -134,21 +134,87 @@ export function sorted(items: Track[], by: Settings['sort']): Track[] {
     }
   })
 }
-export function keyFor(t: Track, p: Page): string {
-  if (p === 'albums')
+// The catalog falls back to the complete song credit for missing album artists.
+// Infer a display credit only when the release itself supplies a matching lead.
+// Keep this separate from the track records so song credits and search stay exact.
+export function albumCredits(tracks: Track[]): Map<number, string> {
+  const releases = new Map<string, Track[]>()
+  for (const t of tracks) {
+    if (!t.artwork || !t.year || t.album === 'Unknown album') continue
+    const key = JSON.stringify([t.album, t.year, t.artwork])
+    const release = releases.get(key)
+    if (release) release.push(t)
+    else releases.set(key, [t])
+  }
+
+  const credits = new Map<number, string>()
+  for (const release of releases.values()) {
+    if (release.length < 2) continue
+    // A shared credit must be a complete existing credit and a prefix of
+    // every longer one. Never split a name on punctuation alone.
+    let lead = release[0].album_artist
+    for (const t of release) {
+      if (t.album_artist.length < lead.length) lead = t.album_artist
+    }
+    if (!lead || lead === 'Unknown artist' || release.every((t) => t.album_artist === lead)) continue
+
+    const positions = new Set<string>()
+    const matches = release.every((t) => {
+      if (!t.track_no) return false
+      const position = JSON.stringify([t.disc_no || 1, t.track_no])
+      if (positions.has(position)) return false
+      positions.add(position)
+      if (t.album_artist === lead) return true
+      if (t.album_artist !== t.artist || !t.artist.startsWith(lead)) return false
+      return /^(?:\s*[/;]\s*|\s+(?:feat\.?|ft\.?|featuring)\s+)\S/i.test(t.artist.slice(lead.length))
+    })
+    if (matches) {
+      for (const t of release) credits.set(t.id, lead)
+    }
+  }
+  // A song without artwork or numbering can belong to an existing album too.
+  // A partial match rules out that lead and title, leaving other artists alone.
+  if (credits.size && credits.size < tracks.length) {
+    const unmatched = new Set<string>()
+    const partial = new Set<string>()
+    const leadKey = (t: Track) => JSON.stringify([t.album, credits.get(t.id)])
+    for (const t of tracks) {
+      if (!credits.has(t.id)) unmatched.add(keyFor(t, 'albums'))
+    }
+    for (const t of tracks) {
+      if (credits.has(t.id) && unmatched.has(keyFor(t, 'albums'))) partial.add(leadKey(t))
+    }
+    if (partial.size) {
+      for (const t of tracks) if (credits.has(t.id) && partial.has(leadKey(t))) credits.delete(t.id)
+    }
+  }
+  return credits
+}
+
+export function keyFor(t: Track, p: Page, credits?: ReadonlyMap<number, string>): string {
+  if (p === 'albums') {
+    // Retain the evidence used to group these songs across different editions.
+    const lead = credits?.get(t.id)
+    if (lead) return JSON.stringify([lead, t.album, t.year, t.artwork])
     return JSON.stringify([
       t.album_artist,
       t.album,
       t.album === 'Unknown album' ? parentFolder(t.path) : '',
     ])
+  }
   if (p === 'genres') return t.genre
   if (p === 'folders') return parentFolder(t.path)
   return t.artist
 }
-export function groupTracks(tracks: Track[], page: Page, sort: Settings['sort']): Group[] {
+export function groupTracks(
+  tracks: Track[],
+  page: Page,
+  sort: Settings['sort'],
+  credits = page === 'albums' ? albumCredits(tracks) : undefined,
+): Group[] {
   const result = new Map<string, Group>()
   for (const t of sorted(tracks, sort)) {
-    const key = keyFor(t, page)
+    const key = keyFor(t, page, credits)
     if (!result.has(key)) {
       const name = page === 'albums' ? t.album : page === 'folders' ? pathParts(key).pop() || key : key
       result.set(key, { key, name, sub: '', tracks: [], cover: t })
@@ -161,7 +227,7 @@ export function groupTracks(tracks: Track[], page: Page, sort: Settings['sort'])
   for (const g of groups) {
     if (page === 'albums') {
       g.tracks.sort(orderByAlbum)
-      g.sub = g.cover.album_artist
+      g.sub = credits?.get(g.cover.id) ?? g.cover.album_artist
     } else if (page === 'folders') g.sub = g.key
     else g.sub = quantity(g.tracks.length, 'song')
   }
