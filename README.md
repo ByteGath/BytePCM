@@ -31,6 +31,8 @@ The development build is unsigned. Windows may show an unknown-publisher warning
 4. Open **Settings** to change the interface size, accent or theme. Larger windows fit more columns. Narrow windows put the side panel over the library. The app follows the system preference for reduced motion.
 5. Use **Import music → Last scan results** for skipped files. **Settings → Rescan** checks again after reconnecting a drive.
 
+**Artists.** Collaborations appear under the first credited artist. Songs keep the full credit, so you can still search for a guest. BytePCM recognizes common separators such as `/`, `;` and `feat.`. A slash can also be part of a band name, so grouping can be imperfect when the tags are ambiguous. Your files stay unchanged.
+
 **Windows taskbar.** Start a track, then hover over the running BytePCM icon on the taskbar. Choose **Previous**, **Play/Pause** or **Next** in the thumbnail, even when the player is minimized. Previous restarts the track after three seconds. While a track is opening, the middle button cancels loading. The controls are disabled until the queue has a selection. Windows must show thumbnail previews for the buttons to appear.
 
 The Windows media session provides common controls such as Play, Pause, Next and Previous. Windows can show the current title, artist and album on system media surfaces. Device buttons and codecs depend on the Windows environment.

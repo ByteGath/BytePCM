@@ -37,7 +37,7 @@ const scheme = matchMedia('(prefers-color-scheme: dark)')
 const clock = (t: Track) => duration(t.duration_ms)
 let library: Library = { tracks: [], playlists: [], roots: [] }
 let tracks = new Map<number, Track>()
-let credits = new Map<number, string>()
+let credits = albumCredits([])
 let session: Session = {
   volume: 0.65,
   position_ms: 0,

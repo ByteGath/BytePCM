@@ -153,7 +153,11 @@ const site = 'http://bytepcm.localhost'
               if (k === 'library') return library
               if (k === 'search')
                 return list
-                  .filter((t) => t.title.toLowerCase().includes(v.query.toLowerCase()))
+                  .filter((t) =>
+                    [t.title, t.artist].some((value) =>
+                      value.toLowerCase().includes(v.query.toLowerCase()),
+                    ),
+                  )
                   .map((t) => t.id)
               if (k === 'save_preferences' || k === 'rescan') return
               throw Error('unexpected ' + k)
@@ -300,6 +304,48 @@ const site = 'http://bytepcm.localhost'
     await page.locator('dialog [data-do="track-album"]').click()
     await checkAlbum()
     console.log('Album grouping, original song credits and track-to-album navigation passed.')
+    await page.locator('[data-page=artists]').click()
+    assert.deepEqual(await cards.locator('.name').allTextContents(), ['North', 'Ellis North'])
+    assert.deepEqual(await cards.locator('.artist').allTextContents(), ['12 songs', '1 song'])
+    const expectedArtistSongs = Array.from({ length: 12 }, (_, i) => [
+      i + 1,
+      'Song ' + (i + 1),
+      ['North', 'North/Guest', 'North/Guest/Third'][i % 3],
+    ])
+    const checkArtist = async () => {
+      assert.equal(await page.locator('#titlebar h1').textContent(), 'North')
+      assert.deepEqual(
+        await page
+          .locator('.song')
+          .evaluateAll((els) =>
+            els
+              .map((e) => [
+                Number(e.dataset.id),
+                e.querySelector('.name').textContent,
+                e.querySelector('.artist').textContent,
+              ])
+              .sort((a, b) => a[0] - b[0]),
+          ),
+        expectedArtistSongs,
+      )
+    }
+    await cards.first().click()
+    await checkArtist()
+    await page.locator('[data-page=songs]').click()
+    await page.locator('.song[data-id="3"] [data-do="options"]').click()
+    await page.locator('dialog [data-do="track-artist"]').click()
+    await checkArtist()
+    await page.locator('#search').fill('Third')
+    await page.waitForFunction(() => document.querySelectorAll('.song').length === 4)
+    assert.deepEqual(
+      await page.locator('.song .artist').allTextContents(),
+      Array(4).fill('North/Guest/Third'),
+    )
+    await page.locator('.song [data-do="options"]').first().click()
+    await page.locator('dialog [data-do="track-artist"]').click()
+    await checkArtist()
+    assert.equal(await page.locator('#search').inputValue(), '')
+    console.log('Artist grouping, original song credits and track-to-artist navigation passed.')
     assert.deepEqual(errors, [])
   } finally {
     await context.close()

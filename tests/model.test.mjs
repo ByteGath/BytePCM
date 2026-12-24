@@ -80,9 +80,75 @@ test('album browsing and song navigation use the same credit in every sort order
       [1, 2, 3, 4],
     )
     for (const t of input) assert.equal(keyFor(t, 'albums', credits), albums[0].key)
-    assert.equal(groupTracks(input, 'artists', sort, credits).length, 4)
+    const artists = groupTracks(input, 'artists', sort, credits)
+    assert.equal(artists.length, 1)
+    assert.equal(artists[0].name, 'North')
+    assert.equal(artists[0].sub, '4 songs')
+    assert.deepEqual(artists[0].tracks, sorted(input, sort))
+    for (const t of input) assert.equal(keyFor(t, 'artists', credits), artists[0].key)
   }
   assert.deepEqual(input, original)
+})
+
+test('artist tiles use the first credit even on singles without album evidence', () => {
+  const input = [
+    'North / Guest / Third',
+    'North; Guest',
+    'North feat. Guest',
+    'North (ft. Guest)',
+    'North featuring Guest',
+    'Guest/North',
+  ].map((artist, i) => credited(i + 1, artist, { artwork: null, track_no: null }))
+  const artists = groupTracks(input, 'artists', 'name')
+  assert.deepEqual(
+    artists.map((g) => [g.name, g.tracks.length]),
+    [
+      ['Guest', 1],
+      ['North', 5],
+    ],
+  )
+  assert.deepEqual(artists.flatMap((g) => g.tracks.map((t) => t.id)).sort(), [1, 2, 3, 4, 5, 6])
+  assert.equal(input[0].artist, 'North / Guest / Third')
+  assert.equal(keyFor(input[0], 'albums'), keyFor(credited(1, 'North / Guest / Third'), 'albums'))
+})
+
+test('keep band names, ambiguous punctuation and distinct compilation artists intact', () => {
+  for (const name of ['PX/QZ', 'City & Sky', 'Strings, Inc.', 'North/', 'North//East', '/East']) {
+    assert.equal(keyFor(credited(1, name), 'artists'), name)
+  }
+  const compilation = [
+    credited(1, 'North/Guest', { album_artist: 'Various Artists' }),
+    credited(2, 'West', { album_artist: 'Various Artists' }),
+  ]
+  assert.deepEqual(
+    groupTracks(compilation, 'artists', 'name').map((g) => g.name),
+    ['North', 'West'],
+  )
+  assert.equal(groupTracks(compilation, 'albums', 'name').length, 1)
+  assert.equal(
+    keyFor(credited(1, 'Day/Night/Guest', { album_artist: 'Day/Night' }), 'artists'),
+    'Day/Night',
+  )
+})
+
+test('a shared album artist confirms a slash name for both solo and guest tracks', () => {
+  for (const suffix of ['/Guest', ' (ft. Guest)', ' [feat. Guest]', '; Guest', ' featuring Guest']) {
+    const songs = [
+      credited(1, 'Day/Night'),
+      credited(2, 'Day/Night' + suffix, { album_artist: 'Day/Night' }),
+    ]
+    const credits = albumCredits(songs)
+    for (const page of ['albums', 'artists']) {
+      const groups = groupTracks(songs, page, 'recent', credits)
+      assert.equal(groups.length, 1)
+      assert.equal(groups[0].tracks.length, 2)
+      for (const t of songs) assert.equal(keyFor(t, page, credits), groups[0].key)
+    }
+    assert.equal(keyFor(songs[0], 'artists', credits), 'Day/Night')
+    // The same band can have an untagged guest credit on a different release.
+    const single = credited(3, 'Day/Night/Third', { album: 'Single', artwork: null })
+    assert.equal(keyFor(single, 'artists', albumCredits([...songs, single])), 'Day/Night')
+  }
 })
 
 test('ambiguous releases keep the original album credits', () => {
@@ -157,6 +223,12 @@ test('a slash in a band name is preserved and disc numbers disambiguate track po
   const pair = [credited(1, 'Day/Night'), credited(2, 'Day/Night/Sun', { disc_no: 2, track_no: 1 })]
   const [album] = groupTracks(pair, 'albums', 'recent')
   assert.equal(album.sub, 'Day/Night')
+  const artists = groupTracks(pair, 'artists', 'name')
+  assert.deepEqual(
+    artists.map((g) => g.name),
+    ['Day/Night'],
+  )
+  assert.equal(keyFor(pair[1], 'artists', albumCredits(pair)), artists[0].key)
   assert.equal(album.tracks.length, 2)
   const unanchored = [credited(1, 'Day/Sun'), credited(2, 'Day/Moon')]
   assert.equal(groupTracks(unanchored, 'albums', 'recent').length, 2)
