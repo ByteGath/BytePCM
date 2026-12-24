@@ -2,6 +2,8 @@
 
 **Personal Catalog of Music** is a Windows player for the music you keep on disk. Choose a folder, search your collection, and press play. Your files stay where you put them. BytePCM works offline without an account, subscription or home server.
 
+**Rust** handles playback and library indexing. The Tauri interface uses **TypeScript** and **CSS**.
+
 [AGPLv3 only](LICENSE) · [First launch](docs/images/welcome.png) · [Light theme](docs/images/light-view.png) · [Build](#build-from-source) · [Testing](docs/TESTING.md) · [Contributing](CONTRIBUTING.md)
 
 ![Dark library grid with Now playing, the queue and playback controls](docs/images/albums.png)
