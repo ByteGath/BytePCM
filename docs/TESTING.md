@@ -42,6 +42,10 @@ Run the desktop test exactly twice on the same fresh profile. The first run uses
 
 The playback test exercises seven four-second recordings. It checks elapsed time, pause, seek, resume and end-of-stream for each. The desktop test boots a hidden Tauri window with the actual UI, database and playback worker. A command compiled only into Windows tests supplies the fixture directory instead of clicking the native picker. The test also creates and renames a file while a group menu is open, verifies a local LRC seek, reorders the queue and confirms an entry can be removed without being rediscovered by the next scan.
 
+For the optional **taskbar** variant, set `$env:BYTEPCM_TEST_TASKBAR = "1"` before both desktop runs on a fresh profile in an interactive Windows session with Explorer. The test window starts minimized. It waits for Explorer to accept the thumbnail buttons, then sends the button notifications to that test window. It checks the initial state, play, pause, next, previous and stop against the player and thumbnail states. Use `Remove-Item Env:BYTEPCM_TEST_TASKBAR` in the same shell to return to the hidden test.
+
+For a visual check, hover over the running app on the taskbar with a selected track. Check button labels, light and dark taskbar contrast, and a switch between pause and play while minimized. The automated test exercises the native message path and cannot verify how Explorer draws the preview.
+
 The optional timing case creates 3,000 unique, very short WAVs and runs 100 two-term searches.
 
 ```powershell

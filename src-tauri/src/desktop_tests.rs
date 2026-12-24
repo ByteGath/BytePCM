@@ -1,4 +1,4 @@
-//! The test-only command is compiled out of ordinary builds. The WebView is hidden.
+//! The test-only command is compiled out of ordinary builds. The WebView is hidden by default.
 //! Run once on a fresh test profile, then again on the same profile to test persistence.
 use super::*;
 use std::{
@@ -9,7 +9,13 @@ use std::{
 static PASSED: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
-pub fn exercise(app: AppHandle, phase: String) -> Result<()> {
+pub fn exercise(app: AppHandle, phase: String) -> Result<&'static str> {
+    if let Some(action) = phase.strip_prefix("thumbnail-") {
+        if std::env::var_os("BYTEPCM_TEST_TASKBAR").is_none() {
+            return Ok("off");
+        }
+        return taskbar::exercise(action);
+    }
     println!("WebView test: {phase}");
     // Use private copies, even if the contributor is running two profiles
     // against a single folder of tones. Never write to the fixture source.
@@ -57,7 +63,7 @@ pub fn exercise(app: AppHandle, phase: String) -> Result<()> {
             w.close().map_err(|e| e.to_string())?;
         }
     }
-    Ok(())
+    Ok("ok")
 }
 pub(super) fn data() -> PathBuf {
     let p = PathBuf::from(

@@ -145,6 +145,14 @@ pub struct Transport {
     snapshot: Arc<Mutex<Session>>,
 }
 impl Transport {
+    #[cfg(windows)]
+    pub(super) fn taskbar_mode(&self) -> crate::taskbar::Mode {
+        use crate::taskbar::Mode;
+        self.snapshot.lock().map_or(Mode::Empty, |s| {
+            Mode::from_session(s.queue.current().is_some(), s.playing, s.loading)
+        })
+    }
+
     pub fn snapshot(&self) -> Result<Session> {
         self.snapshot
             .lock()
@@ -382,6 +390,8 @@ impl Worker {
             };
             let _ = c.set_playback(status);
         }
+        #[cfg(windows)]
+        let _ = self.app.run_on_main_thread(crate::taskbar::refresh);
         let _ = self.app.emit("session", &self.session);
     }
     fn stop(&mut self) {

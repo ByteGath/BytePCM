@@ -26,6 +26,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     await wait(() => get('.empty-start') || get('#records'), 'UI startup')
     let l = await invoke('library')
     const initiallyEmpty = !l.tracks.length
+    const thumbnail = () => mark('thumbnail-status')
+    const testTaskbar = (await thumbnail()) !== 'off'
+    if (testTaskbar) {
+      const expected = initiallyEmpty ? 'empty' : 'paused'
+      await wait(async () => (await thumbnail()) === expected, 'Explorer thumbnail ' + expected, 8000)
+    }
     if (initiallyEmpty) {
       await mark('import')
       await wait(
@@ -124,6 +130,30 @@ window.addEventListener('DOMContentLoaded', async () => {
     await ctl('stop')
     await sleep(450)
     if ((await status()).playing || (await status()).loading) throw Error('stale playback after Stop')
+    if (testTaskbar) {
+      const atTrack = async (index, playing) => {
+        const s = await status()
+        return (
+          s.queue.index === index &&
+          !s.loading &&
+          s.playing === playing &&
+          (await thumbnail()) === (playing ? 'playing' : 'paused')
+        )
+      }
+      await wait(() => atTrack(0, false), 'thumbnail ready')
+      await mark('thumbnail-toggle')
+      await wait(() => atTrack(0, true), 'thumbnail play')
+      await mark('thumbnail-toggle')
+      await wait(() => atTrack(0, false), 'thumbnail pause')
+      await mark('thumbnail-next')
+      await wait(() => atTrack(1, true), 'thumbnail next')
+      await ctl('seek', { ms: 0 })
+      await mark('thumbnail-previous')
+      await wait(() => atTrack(0, true), 'thumbnail previous')
+      await ctl('stop')
+      await wait(() => atTrack(0, false), 'thumbnail after stop')
+      await mark('Explorer thumbnail controls verified')
+    }
     await ctl('play')
     await wait(
       async () => (await status()).playing && get('#meta .name')?.textContent === 'Measure 1',

@@ -6,6 +6,8 @@ mod audio_tests;
 mod indexer;
 #[cfg(windows)]
 mod native_aac;
+#[cfg(windows)]
+mod taskbar;
 mod transport;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -260,21 +262,36 @@ fn main() {
                         ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
                     )
                 });
+            // Subscribe to TaskbarButtonCreated before Windows can show the window.
+            #[cfg(windows)]
+            let view = view.visible(false);
             #[cfg(all(test, windows))]
             let view = view
-                .visible(false)
                 .focused(false)
                 .initialization_script(include_str!("desktop_test.js"));
             let window = view.build()?;
             #[cfg(windows)]
-            let hwnd = Some(window.hwnd()?.0 as usize);
+            let native_window = window.hwnd()?;
+            #[cfg(windows)]
+            let hwnd = Some(native_window.0 as usize);
             #[cfg(not(windows))]
             let hwnd = None;
             app.manage(Store(Mutex::new(catalog)));
             app.manage(Transport::start(handle.clone(), worker_db, hwnd)?);
             app.manage(Indexer::start(handle.clone(), scan_db, root)?);
+            #[cfg(windows)]
+            taskbar::install(native_window, handle.clone());
+            #[cfg(all(windows, not(test)))]
+            window.show()?;
             #[cfg(all(test, windows))]
-            desktop_tests::timeout(handle.clone());
+            {
+                desktop_tests::timeout(handle.clone());
+                if std::env::var_os("BYTEPCM_TEST_TASKBAR").is_some() {
+                    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWMINNOACTIVE};
+                    // SAFETY: the opt-in test owns this window. Do not take focus.
+                    unsafe { let _ = ShowWindow(native_window, SW_SHOWMINNOACTIVE); }
+                }
+            }
             window.on_window_event(move |e| match e {
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
                     if let Err(e) = handle
