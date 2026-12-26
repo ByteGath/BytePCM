@@ -24,7 +24,7 @@ pub(crate) fn db(e: rusqlite::Error) -> String {
 }
 pub struct Catalog {
     conn: Connection,
-    excluded_tree: Option<PathBuf>,
+    excluded_trees: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -160,16 +160,22 @@ impl Catalog {
         }
         Ok(Self {
             conn,
-            excluded_tree: None,
+            excluded_trees: Vec::new(),
         })
     }
     /// The portable shell can live inside a music folder. Never descend into
     /// its own webview cache when the user selects that folder as a source.
     pub fn exclude_tree(&mut self, path: PathBuf) {
-        self.excluded_tree = Some(path);
+        self.excluded_trees.clear();
+        if let Ok(resolved) = scan::selected_path(&path) {
+            if resolved != path {
+                self.excluded_trees.push(resolved);
+            }
+        }
+        self.excluded_trees.push(path);
     }
     pub fn excludes(&self, path: &Path) -> bool {
-        self.excluded_tree.as_ref().is_some_and(|e| within(path, e))
+        self.excluded_trees.iter().any(|e| within(path, e))
     }
     pub fn roots(&self) -> Result<Vec<String>> {
         let mut s = self

@@ -809,3 +809,160 @@ fn case_variants_do_not_bypass_private_directory_or_restore_removed_song() {
     fs::rename(before, after).unwrap();
     assert_eq!(db.rescan(|_| {}).unwrap().added, 0);
 }
+
+#[cfg(windows)]
+fn alias(path: &Path) -> PathBuf {
+    let slash = path_str(path).replace('\\', "/");
+    let lower = PathBuf::from(slash.to_ascii_lowercase());
+    if fs::canonicalize(&lower).ok() == fs::canonicalize(path).ok() {
+        lower
+    } else {
+        // Case-sensitive Windows directories still accept forward slashes.
+        PathBuf::from(slash)
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn alternate_spellings_do_not_add_watches_or_phantom_copies() {
+    let ws = temp_workspace();
+    let folder = ws.path().join("Sounds");
+    let first = folder.join("Input.wav");
+    let bytes = write_wav(&first, 151);
+    let stamp = file_mtime(&first);
+    let mut db = Catalog::open(&ws.path().join("library.db")).unwrap();
+    db.import(&[alias(&first)], |_| {}).unwrap();
+    let id = db.library().unwrap().tracks[0].id;
+
+    let report = db
+        .import(&[alias(&folder), folder.clone(), first.clone()], |_| {})
+        .unwrap();
+    assert_eq!(
+        (report.seen, report.duplicates, report.unchanged),
+        (1, 0, 1)
+    );
+    assert_eq!(db.roots().unwrap().len(), 1);
+    assert_eq!(db.track(id).unwrap().copies, 1);
+    let copy = folder.join("Mirror.wav");
+    write_bytes(&copy, &bytes);
+    assert_eq!(db.rescan(|_| {}).unwrap().duplicates, 1);
+    db.locate(id, &alias(&first)).unwrap();
+    assert_eq!(db.track(id).unwrap().copies, 2);
+    assert_eq!(db.candidates(id).unwrap().verified().count(), 2);
+    assert_eq!(fs::read(&first).unwrap(), bytes);
+    assert_eq!(file_mtime(&first), stamp);
+}
+
+#[cfg(windows)]
+#[test]
+fn rescan_merges_old_path_aliases_without_losing_the_recording() {
+    let ws = temp_workspace();
+    let file = ws.path().join("Library").join("A.wav");
+    let folder = file.parent().unwrap();
+    let bytes = write_wav(&file, 152);
+    write_bytes(&folder.join("B.wav"), &bytes);
+    let path = ws.path().join("old.db");
+    let mut db = Catalog::open(&path).unwrap();
+    db.import(&[folder.to_owned()], |_| {}).unwrap();
+    let track = db.library().unwrap().tracks.remove(0);
+    db.favorite(track.id, true).unwrap();
+    let list = db.playlist(None, "Test playlist").unwrap();
+    db.membership(list, track.id, true).unwrap();
+    drop(db);
+
+    // An older catalog stored the spelling supplied by the file picker.
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute(
+        "INSERT INTO roots(path) VALUES(?)",
+        [path_str(&alias(folder))],
+    )
+    .unwrap();
+    assert_eq!(
+        sql.execute(
+            "UPDATE locations SET path=? WHERE path=?",
+            [path_str(&alias(&file)), track.path.clone()]
+        )
+        .unwrap(),
+        1
+    );
+    drop(sql);
+
+    let mut db = Catalog::open(&path).unwrap();
+    for _ in 0..2 {
+        let report = db.rescan(|_| {}).unwrap();
+        assert_eq!((report.seen, report.duplicates, report.missing), (2, 0, 0));
+        assert_eq!(db.roots().unwrap().len(), 1);
+        let current = db.track(track.id).unwrap();
+        assert_eq!(current.copies, 2);
+        assert!(current.favorite);
+        assert_eq!(db.library().unwrap().playlists[0].items, vec![track.id]);
+    }
+    // New content at the same address must never replace the favorite.
+    write_wav(&file, 153);
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+        .unwrap();
+    db.rescan(|_| {}).unwrap();
+    assert_eq!(db.track(track.id).unwrap().copies, 1);
+    assert_eq!(fs::read(db.playable(track.id).unwrap()).unwrap(), bytes);
+}
+
+#[cfg(windows)]
+#[test]
+fn locating_a_returned_file_clears_the_old_missing_alias() {
+    let ws = temp_workspace();
+    let input = ws.path().join("Returned.wav");
+    write_wav(&input, 154);
+    let path = ws.path().join("locate.db");
+    let mut db = Catalog::open(&path).unwrap();
+    db.import(std::slice::from_ref(&input), |_| {}).unwrap();
+    let id = db.library().unwrap().tracks[0].id;
+    drop(db);
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute(
+        "UPDATE locations SET path=?, missing=1",
+        [path_str(&alias(&input))],
+    )
+    .unwrap();
+    drop(sql);
+
+    let mut db = Catalog::open(&path).unwrap();
+    db.locate(id, &input).unwrap();
+    assert_eq!(db.candidates(id).unwrap().verified().count(), 1);
+    assert_eq!(db.track(id).unwrap().copies, 1);
+    assert!(db.roots().unwrap().is_empty());
+}
+
+#[test]
+fn overlapping_imports_attempt_unusable_files_only_once() {
+    let ws = temp_workspace();
+    let root = ws.path().join("Samples");
+    let nested = root.join("Subfolder");
+    let bad = nested.join("Empty.wav");
+    write_bytes(&bad, &[]);
+    let mut db = Catalog::open(&ws.path().join("import.db")).unwrap();
+    let report = db.import(&[root, nested, bad], |_| {}).unwrap();
+    assert_eq!(
+        (report.seen, report.skipped, report.issues.len()),
+        (1, 1, 1)
+    );
+    let again = db.rescan(|_| {}).unwrap();
+    assert_eq!((again.seen, again.skipped), (1, 1));
+}
+
+#[cfg(windows)]
+#[test]
+fn unsupported_aliases_only_report_one_skipped_file() {
+    let ws = temp_workspace();
+    let file = ws.path().join("Notes.txt");
+    write_bytes(&file, b"Test");
+    let mut db = Catalog::open(&ws.path().join("drop.db")).unwrap();
+    let report = db.import(&[alias(&file), file], |_| {}).unwrap();
+    assert_eq!(
+        (report.seen, report.skipped, report.issues.len()),
+        (0, 1, 1)
+    );
+}
