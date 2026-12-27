@@ -34,7 +34,22 @@ pub struct Session {
     #[serde(default, skip_deserializing)]
     media_keys: bool,
 }
+enum VoiceEnd {
+    Interrupted,
+    Stopped,
+}
+
 impl Session {
+    fn end_voice(&mut self, reason: VoiceEnd) {
+        self.playing = false;
+        self.loading = false;
+        // On a failed open or a lost device the last reported position is
+        // still valid. Only Stop or a new selection should rewind the track.
+        if matches!(reason, VoiceEnd::Stopped) {
+            self.position_ms = 0;
+        }
+    }
+
     fn recover(&mut self, ids: &std::collections::HashSet<i64>) {
         let before = self.queue.current();
         self.queue.retain_valid(ids);
@@ -213,7 +228,7 @@ impl Transport {
                             }
                             worker.session.loading = false;
                             if let Err(e) = worker.loaded(*result) {
-                                worker.stop();
+                                worker.release(VoiceEnd::Interrupted);
                                 worker.report(e)
                             }
                             worker.publish(true);
@@ -241,7 +256,8 @@ impl Transport {
                         }
                         Ok(Message::Shutdown(ack)) => {
                             worker.generation.fetch_add(1, Ordering::AcqRel);
-                            if worker.session.playing {
+                            // A disconnect can arrive between the last tick and shutdown.
+                            if worker.session.playing && worker.output.finished().is_ok() {
                                 worker.session.position_ms = worker.output.position();
                             }
                             worker.persist();
@@ -278,7 +294,7 @@ impl Transport {
                             flag => {
                                 if let Err(e) = flag {
                                     worker.report(e);
-                                    worker.stop();
+                                    worker.release(VoiceEnd::Interrupted);
                                 } else if let Err(e) = worker.next(true) {
                                     worker.report(e)
                                 }
@@ -394,12 +410,13 @@ impl Worker {
         let _ = self.app.run_on_main_thread(crate::taskbar::refresh);
         let _ = self.app.emit("session", &self.session);
     }
-    fn stop(&mut self) {
+    fn release(&mut self, reason: VoiceEnd) {
         self.generation.fetch_add(1, Ordering::AcqRel);
-        self.session.loading = false;
         self.output.close();
-        self.session.playing = false;
-        self.session.position_ms = 0;
+        self.session.end_voice(reason);
+    }
+    fn stop(&mut self) {
+        self.release(VoiceEnd::Stopped);
     }
     fn select(&mut self) -> Result<Track> {
         let track = self.db.track(
@@ -417,7 +434,7 @@ impl Worker {
         }
         if self.output.loaded() {
             if let Err(e) = self.output.play() {
-                self.stop();
+                self.release(VoiceEnd::Interrupted);
                 return Err(e);
             }
             self.session.playing = true;
@@ -451,10 +468,12 @@ impl Worker {
             self.session.duration_ms = n
         }
         let pos = self.session.position_ms;
-        if pos > 0 && self.output.seek(pos).is_err() {
-            self.session.position_ms = 0
-        }
+        let restart = pos > 0 && self.output.seek(pos).is_err();
         self.output.play()?;
+        // An unseekable stream starts from zero only if playback succeeded.
+        if restart {
+            self.session.position_ms = 0;
+        }
         self.session.playing = true;
         let _ = self.db.played(id);
         let _ = self.app.emit("started", id);
@@ -575,7 +594,10 @@ impl Worker {
                     self.session.loading = false;
                 }
                 if self.session.playing {
-                    self.output.pause()?;
+                    if let Err(e) = self.output.finished().and_then(|_| self.output.pause()) {
+                        self.release(VoiceEnd::Interrupted);
+                        return Err(e);
+                    }
                     self.session.position_ms = self.output.position();
                     self.session.playing = false;
                 }
@@ -600,6 +622,35 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_interruption_keeps_progress_across_restart_but_stop_rewinds() {
+        for (loading, playing) in [(true, false), (false, true), (false, false)] {
+            let mut session = Session {
+                loading,
+                playing,
+                position_ms: 43_000,
+                duration_ms: 120_000,
+                ..Default::default()
+            };
+            session.queue.replace(vec![7, 8], 0);
+            session.end_voice(VoiceEnd::Interrupted);
+            assert!(!session.playing && !session.loading);
+
+            let json = serde_json::to_string(&session).unwrap();
+            let mut restored: Session = serde_json::from_str(&json).unwrap();
+            restored.recover(&[7, 8].into_iter().collect());
+            assert_eq!(restored.queue.current(), Some(7));
+            assert_eq!(
+                (restored.position_ms, restored.duration_ms),
+                (43_000, 120_000)
+            );
+
+            restored.end_voice(VoiceEnd::Stopped);
+            assert_eq!(restored.position_ms, 0);
+            assert_eq!(restored.queue.current(), Some(7));
+        }
+    }
+
     #[test]
     fn reopening_never_seeks_an_unrelated_item() {
         let mut s = Session {
